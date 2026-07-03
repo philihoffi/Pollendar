@@ -18,8 +18,5 @@ RUN addgroup --system --gid 1000 app && \
 # Switch to non-root user
 USER 1000:1000
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-    CMD python -c "import os; os.kill(1, 0)" || exit 1
-
 # Run application
 CMD ["python", "-u", "-m", "src"]

@@ -1,0 +1,35 @@
+# Version Control
+.git/
+.gitignore
+.github/
+
+# Python
+.venv/
+__pycache__/
+*.py[codz]
+.pytest_cache/
+.ruff_cache/
+
+# IDE
+.idea/
+.junie/
+
+# Environment
+.env
+.env.example
+
+# Data & Credentials
+credentials/
+data/
+
+# Docker
+Dockerfile
+docker-compose.yml
+
+# Documentation
+README.md
+LICENSE
+
+# Testing
+tests/
+test_calendar_connection.py

@@ -30,7 +30,7 @@ class SummaryCog(commands.Cog):
             await interaction.response.send_message("🚫 Kein Zugriff.", ephemeral=True)
             return
 
-        current_id = get_summary_channel_id()
+        current_id = await get_summary_channel_id()
 
         if channel is None:
             if current_id is None:
@@ -42,14 +42,14 @@ class SummaryCog(commands.Cog):
 
             ch = self.bot.get_channel(current_id)
             name = ch.mention if ch else f"Unbekannt ({current_id})"
-            set_summary_channel_id(None)
+            await set_summary_channel_id(None)
             await interaction.response.send_message(
                 f"🛑 Tägliche Zusammenfassung deaktiviert (war: {name}).",
                 ephemeral=True,
             )
             return
 
-        set_summary_channel_id(channel.id)
+        await set_summary_channel_id(channel.id)
         await interaction.response.send_message(
             f"✅ Tägliche Zusammenfassung wird ab jetzt um 8:00 Uhr in {channel.mention} gepostet.",
             ephemeral=True,
@@ -71,7 +71,7 @@ class SummaryCog(commands.Cog):
         await asyncio.sleep(wait)
 
     async def _send_summary(self):
-        channel_id = get_summary_channel_id()
+        channel_id = await get_summary_channel_id()
         if not channel_id:
             return
 

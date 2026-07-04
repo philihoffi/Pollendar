@@ -24,3 +24,4 @@ Thumbs.db
 
 # Testing
 .pytest_cache/
+/service_account.json

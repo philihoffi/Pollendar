@@ -1,15 +1,35 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    ports:
+      - "9889:5432"
+    environment:
+      POSTGRES_DB: pollendar
+      POSTGRES_USER: pollendar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pollendar"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   discord-calendar-bot:
     build: .
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
+      - DATABASE_URL=postgresql://pollendar:${POSTGRES_PASSWORD}@postgres:5432/pollendar
       - DISCORD_TOKEN=${DISCORD_TOKEN}
       - CALENDAR_ID=${CALENDAR_ID}
       - CREDENTIALS_PATH=/app/credentials/service_account.json
       - ALLOWED_USER_IDS=${ALLOWED_USER_IDS}
     volumes:
       - ${CREDENTIALS_SOURCE}:/app/credentials/service_account.json:ro
-      - summary_data:/app/data
     logging:
       driver: json-file
       options:
@@ -17,4 +37,4 @@ services:
         max-file: "3"
 
 volumes:
-  summary_data:
+  pg_data:

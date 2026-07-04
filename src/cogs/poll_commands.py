@@ -11,6 +11,7 @@ from src.calendar_client import GoogleCalendarClient
 from src.utils.helpers import TZ, is_allowed, parse_date, parse_time
 from src.utils.storage import (
     add_poll_entry,
+    get_all_polls,
     get_unfinalized_polls,
     mark_poll_finalized,
 )
@@ -100,6 +101,7 @@ class EventPollModal(Modal):
         poll = discord.Poll(
             question=f'Wann soll "{titel}" stattfinden?',
             duration=timedelta(hours=dauer),
+            multiple=True,
         )
         for lbl in labels:
             poll.add_answer(text=lbl)
@@ -290,6 +292,7 @@ class PollCog(commands.Cog):
         runoff_poll = discord.Poll(
             question=f'Stichwahl: Wann soll "{poll_data["title"]}" stattfinden?',
             duration=timedelta(hours=runoff_duration),
+            multiple=True,
         )
         for lbl in winner_labels:
             runoff_poll.add_answer(text=lbl)

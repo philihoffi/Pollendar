@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 
 from src.calendar_client import GoogleCalendarClient
 from src.utils.helpers import set_allowed_users
+from src.utils.storage import close_pool, init_pool
 
 load_dotenv()
 
@@ -49,10 +50,14 @@ async def main():
     set_allowed_users(allowed_ids)
     logger.info(f"Whitelist: {len(allowed_ids)} user(s)" if allowed_ids else "Whitelist: everyone allowed")
 
+    await init_pool()
     bot.calendar_client = GoogleCalendarClient(CALENDAR_ID, CREDENTIALS_PATH)
 
-    async with bot:
-        await bot.load_extension('src.cogs.event_commands')
-        await bot.load_extension('src.cogs.summary_commands')
-        await bot.load_extension('src.cogs.poll_commands')
-        await bot.start(DISCORD_TOKEN)
+    try:
+        async with bot:
+            await bot.load_extension('src.cogs.event_commands')
+            await bot.load_extension('src.cogs.summary_commands')
+            await bot.load_extension('src.cogs.poll_commands')
+            await bot.start(DISCORD_TOKEN)
+    finally:
+        await close_pool()

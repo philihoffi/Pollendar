@@ -12,7 +12,7 @@ COPY src/ src/
 # Create non-root user and necessary directories
 RUN addgroup --system --gid 1000 app && \
     adduser --system --uid 1000 --gid 1000 app && \
-    mkdir -p /app/credentials /app/data && \
+    mkdir -p /app/credentials && \
     chown -R 1000:1000 /app
 
 # Switch to non-root user

@@ -11,7 +11,6 @@ from src.calendar_client import GoogleCalendarClient
 from src.utils.helpers import TZ, is_allowed, parse_date, parse_time
 from src.utils.storage import (
     add_poll_entry,
-    get_all_polls,
     get_unfinalized_polls,
     mark_poll_finalized,
 )
@@ -25,7 +24,7 @@ class EventPollModal(Modal):
 
         self.titel_input = TextInput(
             label="Event-Titel",
-            placeholder="z. B. Team-Meeting",
+            placeholder="z. B. Zocken",
             max_length=100,
         )
         self.optionen_input = TextInput(
@@ -132,7 +131,7 @@ class EventPollModal(Modal):
             await interaction.followup.send('❌ Fehler beim Erstellen der Umfrage.', ephemeral=True)
             return
 
-        add_poll_entry(
+        await add_poll_entry(
             message_id=msg.id,
             channel_id=interaction.channel_id,
             title=titel,
@@ -212,7 +211,7 @@ class PollCog(commands.Cog):
             await interaction.response.send_message('🚫 Kein Zugriff.', ephemeral=True)
             return
 
-        polls = get_unfinalized_polls()
+        polls = await get_unfinalized_polls()
         if not polls:
             await interaction.response.send_message('📭 Keine aktiven Umfragen.', ephemeral=True)
             return
@@ -236,7 +235,7 @@ class PollCog(commands.Cog):
 
     @tasks.loop(minutes=5)
     async def check_ended_polls(self):
-        polls = get_unfinalized_polls()
+        polls = await get_unfinalized_polls()
         now = datetime.now(TZ)
         for p in polls:
             created = datetime.fromisoformat(p["created_at"])
@@ -248,14 +247,14 @@ class PollCog(commands.Cog):
                         channel = await self.bot.fetch_channel(p["channel_id"])
                     except Exception:
                         logger.warning("Channel %s not found for poll %s", p["channel_id"], p["message_id"])
-                        mark_poll_finalized(p["message_id"])
+                        await mark_poll_finalized(p["message_id"])
                         continue
 
                 try:
                     msg = await channel.fetch_message(p["message_id"])
                 except Exception:
                     logger.warning("Message %s not found for poll", p["message_id"])
-                    mark_poll_finalized(p["message_id"])
+                    await mark_poll_finalized(p["message_id"])
                     continue
 
                 await self._do_finalize_by_msg(channel, msg)
@@ -275,7 +274,7 @@ class PollCog(commands.Cog):
             return
 
         poll_data = None
-        for pd in get_unfinalized_polls():
+        for pd in await get_unfinalized_polls():
             if pd["message_id"] == msg.id:
                 poll_data = pd
                 break
@@ -285,7 +284,7 @@ class PollCog(commands.Cog):
 
         all_answers = p.answers
         if not all_answers:
-            mark_poll_finalized(msg.id)
+            await mark_poll_finalized(msg.id)
             return
 
         max_votes = max(a.vote_count for a in all_answers)
@@ -298,14 +297,14 @@ class PollCog(commands.Cog):
             embed.add_field(name="Event", value=poll_data["title"], inline=False)
             embed.add_field(name="Ergebnis", value="Keine Stimmen abgegeben – kein Event erstellt.", inline=False)
             await channel.send(embed=embed)
-            mark_poll_finalized(msg.id)
+            await mark_poll_finalized(msg.id)
             return
 
         winners = [a for a in all_answers if a.vote_count == max_votes]
 
         if len(winners) == 1:
             await self._create_event(channel, poll_data, winners[0])
-            mark_poll_finalized(msg.id)
+            await mark_poll_finalized(msg.id)
             return
 
         if poll_data.get("runoff"):
@@ -322,7 +321,7 @@ class PollCog(commands.Cog):
             )
             await channel.send(embed=embed)
             await self._create_event(channel, poll_data, choice)
-            mark_poll_finalized(msg.id)
+            await mark_poll_finalized(msg.id)
             return
 
         winner_labels = [w.text for w in winners]
@@ -352,7 +351,7 @@ class PollCog(commands.Cog):
             logger.exception("Fehler beim Erstellen der Stichwahl")
             return
 
-        add_poll_entry(
+        await add_poll_entry(
             message_id=runoff_msg.id,
             channel_id=channel.id,
             title=poll_data["title"],
@@ -361,7 +360,7 @@ class PollCog(commands.Cog):
             runoff=True,
             runoff_parent=msg.id,
         )
-        mark_poll_finalized(msg.id)
+        await mark_poll_finalized(msg.id)
 
     async def _create_event(
         self,

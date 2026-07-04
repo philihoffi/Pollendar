@@ -191,18 +191,22 @@ class PollCog(commands.Cog):
 
         p = msg.poll
         if not p:
+            logger.info("poll_finalize: msg %s hat keinen poll", msg_id)
             await interaction.followup.send('❌ Diese Nachricht enthält keine Umfrage.', ephemeral=True)
             return
+
+        logger.info("poll_finalize: msg %s poll gefunden, finalized=%s", msg_id, p.is_finalized())
 
         if not p.is_finalized():
             try:
                 await p.end()
+                logger.info("poll_finalize: p.end() erfolgreich, finalized=%s", p.is_finalized())
             except Exception:
                 logger.exception("Fehler beim vorzeitigen Beenden")
                 await interaction.followup.send('❌ Konnte Umfrage nicht beenden.', ephemeral=True)
                 return
 
-        await self._do_finalize_by_msg(interaction.channel, msg, interaction.user)
+        await self._do_finalize_by_msg(interaction.channel, msg, interaction.user, force=True)
         await interaction.followup.send('✅ Umfrage ausgewertet.', ephemeral=True)
 
     @event_poll.command(name="list", description="Alle aktiven Umfragen auflisten")
@@ -236,10 +240,14 @@ class PollCog(commands.Cog):
     @tasks.loop(minutes=5)
     async def check_ended_polls(self):
         polls = await get_unfinalized_polls()
+        logger.info("check_ended_polls: %d unfinalized polls gefunden", len(polls))
         now = datetime.now(TZ)
         for p in polls:
             created = datetime.fromisoformat(p["created_at"])
             expiry = created + timedelta(hours=p["duration_hours"])
+            expired = now >= expiry
+            logger.info("check_ended_polls: poll %s title=%s expiry=%s now=%s expired=%s",
+                        p["message_id"], p["title"], expiry, now, expired)
             if now >= expiry:
                 channel = self.bot.get_channel(p["channel_id"])
                 if not channel:
@@ -268,10 +276,15 @@ class PollCog(commands.Cog):
         channel: discord.TextChannel,
         msg: discord.Message,
         user: discord.User | None = None,
+        force: bool = False,
     ):
         p = msg.poll
-        if not p or not p.is_finalized():
+        if not p or (not p.is_finalized() and not force):
+            logger.info("_do_finalize_by_msg: msg %s poll=%s finalized=%s force=%s -> return early",
+                        msg.id, p is not None, p.is_finalized() if p else "N/A", force)
             return
+
+        logger.info("_do_finalize_by_msg: msg %s poll gefunden und finalized, suche poll_data", msg.id)
 
         poll_data = None
         for pd in await get_unfinalized_polls():
@@ -280,14 +293,22 @@ class PollCog(commands.Cog):
                 break
 
         if not poll_data:
+            logger.info("_do_finalize_by_msg: msg %s kein poll_data in DB gefunden -> return", msg.id)
             return
+
+        logger.info("_do_finalize_by_msg: poll_data gefunden title=%s runoff=%s", poll_data["title"], poll_data.get("runoff"))
 
         all_answers = p.answers
         if not all_answers:
+            logger.info("_do_finalize_by_msg: msg %s keine answers -> finalize ohne event", msg.id)
             await mark_poll_finalized(msg.id)
             return
 
         max_votes = max(a.vote_count for a in all_answers)
+        logger.info("_do_finalize_by_msg: msg %s max_votes=%d answers=%d",
+                    msg.id, max_votes, len(all_answers))
+        for a in all_answers:
+            logger.info("  answer: text=%s votes=%d", a.text, a.vote_count)
 
         if max_votes == 0:
             embed = discord.Embed(
@@ -301,13 +322,17 @@ class PollCog(commands.Cog):
             return
 
         winners = [a for a in all_answers if a.vote_count == max_votes]
+        logger.info("_do_finalize_by_msg: msg %d winner(s) gefunden", len(winners))
 
         if len(winners) == 1:
+            logger.info("_do_finalize_by_msg: einzelner winner, rufe _create_event auf")
             await self._create_event(channel, poll_data, winners[0])
+            logger.info("_do_finalize_by_msg: _create_event beendet, markiere finalized")
             await mark_poll_finalized(msg.id)
             return
 
         if poll_data.get("runoff"):
+            logger.info("_do_finalize_by_msg: runoff tiebreak mit %d winners", len(winners))
             choice = random.choice(winners)
             embed = discord.Embed(
                 title="🎲 Stichwahl entschieden",
@@ -324,6 +349,7 @@ class PollCog(commands.Cog):
             await mark_poll_finalized(msg.id)
             return
 
+        logger.info("_do_finalize_by_msg: gleichstand, erstelle stichwahl")
         winner_labels = [w.text for w in winners]
         runoff_duration = min(2, poll_data["duration_hours"])
 
@@ -357,6 +383,7 @@ class PollCog(commands.Cog):
             title=poll_data["title"],
             options=winner_labels,
             duration_hours=runoff_duration,
+            event_duration_hours=poll_data.get("event_duration_hours", 1),
             runoff=True,
             runoff_parent=msg.id,
         )
@@ -369,23 +396,34 @@ class PollCog(commands.Cog):
         winner: discord.PollAnswer,
     ):
         winner_text = winner.text
+        logger.info("_create_event: winner_text=%s", winner_text)
         try:
             date_str, time_str = winner_text.split(maxsplit=1)
+            logger.info("_create_event: date_str=%s time_str=%s", date_str, time_str)
+            time_str = time_str.split()[0]
+            logger.info("_create_event: time_str nach split=%s", time_str)
             event_date = parse_date(date_str)
+            logger.info("_create_event: parsed date=%s", event_date)
             event_time = parse_time(time_str)
+            logger.info("_create_event: parsed time=%s", event_time)
             start_dt = datetime.combine(event_date, event_time, tzinfo=TZ)
+            logger.info("_create_event: start_dt=%s", start_dt)
         except ValueError:
             logger.exception("Konnte Gewinner nicht parsen: %s", winner_text)
             await channel.send(f'❌ Konnte Gewinner "{winner_text}" nicht als Datum parsen.')
+            await mark_poll_finalized(poll_data["message_id"])
             return
 
         event_duration_hours = poll_data.get("event_duration_hours", 1)
         end_dt = start_dt + timedelta(hours=event_duration_hours)
+        logger.info("_create_event: event_duration=%s end_dt=%s", event_duration_hours, end_dt)
 
         calendar: GoogleCalendarClient = self.bot.calendar_client
         try:
+            logger.info("_create_event: rufe calendar.add_event auf title=%s", poll_data["title"])
             full_id = calendar.add_event(poll_data["title"], start_dt, end_dt)
             short_id = full_id[:8]
+            logger.info("_create_event: calendar.add_event erfolgreich short_id=%s", short_id)
         except Exception:
             logger.exception("Fehler beim Erstellen des Calendar-Events")
             embed = discord.Embed(
@@ -396,6 +434,7 @@ class PollCog(commands.Cog):
             embed.add_field(name="Gewinner", value=winner_text, inline=True)
             embed.add_field(name="Status", value="Google Calendar Fehler – Event wurde nicht erstellt.", inline=False)
             await channel.send(embed=embed)
+            await mark_poll_finalized(poll_data["message_id"])
             return
 
         embed = discord.Embed(
@@ -407,6 +446,7 @@ class PollCog(commands.Cog):
         embed.add_field(name="Gewinner", value=votes_text, inline=True)
         embed.add_field(name="Kurz-ID", value=f"`{short_id}`", inline=True)
         await channel.send(embed=embed)
+        logger.info("_create_event: erfolgreich abgeschlossen")
 
     def cog_unload(self):
         self.check_ended_polls.cancel()

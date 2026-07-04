@@ -83,6 +83,7 @@ def add_poll_entry(
     title: str,
     options: list[str],
     duration_hours: int,
+    event_duration_hours: int = 1,
     runoff: bool = False,
     runoff_parent: int | None = None,
 ):
@@ -93,6 +94,7 @@ def add_poll_entry(
         "title": title,
         "options": options,
         "duration_hours": duration_hours,
+        "event_duration_hours": event_duration_hours,
         "finalized": False,
         "runoff": runoff,
         "runoff_parent": runoff_parent,

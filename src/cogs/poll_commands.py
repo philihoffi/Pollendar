@@ -34,15 +34,22 @@ class EventPollModal(Modal):
             style=discord.TextStyle.paragraph,
             max_length=500,
         )
-        self.dauer_input = TextInput(
+        self.umfrage_dauer_input = TextInput(
             label="Umfrage-Dauer (Stunden)",
             placeholder="z. B. 24",
             default="24",
             max_length=3,
         )
+        self.event_dauer_input = TextInput(
+            label="Event-Dauer (Stunden)",
+            placeholder="z. B. 1",
+            default="1",
+            max_length=2,
+        )
         self.add_item(self.titel_input)
         self.add_item(self.optionen_input)
-        self.add_item(self.dauer_input)
+        self.add_item(self.umfrage_dauer_input)
+        self.add_item(self.event_dauer_input)
 
     async def on_submit(self, interaction: discord.Interaction):
         if not is_allowed(interaction):
@@ -51,7 +58,8 @@ class EventPollModal(Modal):
 
         titel = self.titel_input.value.strip()
         roh_optionen = self.optionen_input.value.strip().splitlines()
-        dauer_raw = self.dauer_input.value.strip()
+        umfrage_dauer_raw = self.umfrage_dauer_input.value.strip()
+        event_dauer_raw = self.event_dauer_input.value.strip()
 
         if not titel:
             await interaction.response.send_message('❌ Bitte einen Titel eingeben.', ephemeral=True)
@@ -66,12 +74,22 @@ class EventPollModal(Modal):
             return
 
         try:
-            dauer = int(dauer_raw)
-            if dauer < 1 or dauer > 168:
+            umfrage_dauer = int(umfrage_dauer_raw)
+            if umfrage_dauer < 1 or umfrage_dauer > 168:
                 raise ValueError
         except ValueError:
             await interaction.response.send_message(
-                '❌ Dauer muss eine ganze Zahl zwischen 1 und 168 sein.', ephemeral=True
+                '❌ Umfrage-Dauer muss eine ganze Zahl zwischen 1 und 168 sein.', ephemeral=True
+            )
+            return
+
+        try:
+            event_dauer = int(event_dauer_raw)
+            if event_dauer < 1 or event_dauer > 24:
+                raise ValueError
+        except ValueError:
+            await interaction.response.send_message(
+                '❌ Event-Dauer muss eine ganze Zahl zwischen 1 und 24 sein.', ephemeral=True
             )
             return
 
@@ -94,13 +112,14 @@ class EventPollModal(Modal):
                 )
                 return
 
-        labels = [dt.strftime('%d.%m.%Y %H:%M') for dt in geparste_optionen]
+        tz_abbr = datetime.now(TZ).strftime('%Z')
+        labels = [f"{dt.strftime('%d.%m.%Y %H:%M')} {tz_abbr}" for dt in geparste_optionen]
 
         await interaction.response.defer(ephemeral=True)
 
         poll = discord.Poll(
             question=f'Wann soll "{titel}" stattfinden?',
-            duration=timedelta(hours=dauer),
+            duration=timedelta(hours=umfrage_dauer),
             multiple=True,
         )
         for lbl in labels:
@@ -118,7 +137,8 @@ class EventPollModal(Modal):
             channel_id=interaction.channel_id,
             title=titel,
             options=labels,
-            duration_hours=dauer,
+            duration_hours=umfrage_dauer,
+            event_duration_hours=event_dauer,
         )
 
         embed = discord.Embed(
@@ -127,7 +147,8 @@ class EventPollModal(Modal):
         )
         embed.add_field(name="Event", value=titel, inline=False)
         embed.add_field(name="Optionen", value="\n".join(labels), inline=False)
-        embed.add_field(name="Dauer", value=f"{dauer} Std.", inline=True)
+        embed.add_field(name="Umfrage-Dauer", value=f"{umfrage_dauer} Std.", inline=True)
+        embed.add_field(name="Event-Dauer", value=f"{event_dauer} Std.", inline=True)
         embed.add_field(name="Nachricht", value=f"[Link]({msg.jump_url})", inline=True)
         embed.set_footer(text=f"Von {interaction.user.display_name}")
 
@@ -184,6 +205,34 @@ class PollCog(commands.Cog):
 
         await self._do_finalize_by_msg(interaction.channel, msg, interaction.user)
         await interaction.followup.send('✅ Umfrage ausgewertet.', ephemeral=True)
+
+    @event_poll.command(name="list", description="Alle aktiven Umfragen auflisten")
+    async def poll_list(self, interaction: discord.Interaction):
+        if not is_allowed(interaction):
+            await interaction.response.send_message('🚫 Kein Zugriff.', ephemeral=True)
+            return
+
+        polls = get_unfinalized_polls()
+        if not polls:
+            await interaction.response.send_message('📭 Keine aktiven Umfragen.', ephemeral=True)
+            return
+
+        embed = discord.Embed(
+            title="📋 Aktive Umfragen",
+            color=discord.Color.blue(),
+        )
+        for p in polls:
+            channel = self.bot.get_channel(p["channel_id"])
+            channel_name = f"#{channel.name}" if channel else f"Channel {p['channel_id']}"
+            msg_link = f"https://discord.com/channels/{interaction.guild_id}/{p['channel_id']}/{p['message_id']}"
+            value = (
+                f"Channel: {channel_name}\n"
+                f"ID: `{p['message_id']}`\n"
+                f"[Link]({msg_link})"
+            )
+            embed.add_field(name=p["title"], value=value, inline=False)
+
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @tasks.loop(minutes=5)
     async def check_ended_polls(self):
@@ -331,9 +380,12 @@ class PollCog(commands.Cog):
             await channel.send(f'❌ Konnte Gewinner "{winner_text}" nicht als Datum parsen.')
             return
 
+        event_duration_hours = poll_data.get("event_duration_hours", 1)
+        end_dt = start_dt + timedelta(hours=event_duration_hours)
+
         calendar: GoogleCalendarClient = self.bot.calendar_client
         try:
-            full_id = calendar.add_event(poll_data["title"], start_dt)
+            full_id = calendar.add_event(poll_data["title"], start_dt, end_dt)
             short_id = full_id[:8]
         except Exception:
             logger.exception("Fehler beim Erstellen des Calendar-Events")

@@ -1,11 +1,12 @@
 import logging
 import random
+import re
 from datetime import datetime, timedelta
 
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
-from discord.ui import Modal, TextInput
+from discord.ui import Modal, TextInput, View, Button
 
 from src.calendar_client import GoogleCalendarClient
 from src.utils.helpers import TZ, is_allowed, parse_date, parse_time
@@ -154,6 +155,37 @@ class EventPollModal(Modal):
         await interaction.followup.send(embed=embed, ephemeral=True)
 
 
+class FinalizeConfirmView(View):
+    def __init__(self, cog: "PollCog", interaction: discord.Interaction, msg: discord.Message, poll: discord.Poll):
+        super().__init__(timeout=60)
+        self.cog = cog
+        self.interaction = interaction
+        self.msg = msg
+        self.poll = poll
+
+    @discord.ui.button(label="Ja, beenden", style=discord.ButtonStyle.danger)
+    async def confirm(self, button_interaction: discord.Interaction, button: Button):
+        await button_interaction.response.defer(ephemeral=True)
+        self.disable_all()
+        await button_interaction.edit_original_response(view=self)
+
+        if not self.poll.is_finalized():
+            try:
+                await self.poll.end()
+            except Exception:
+                logger.exception("Fehler beim vorzeitigen Beenden")
+                await button_interaction.followup.send('❌ Konnte Umfrage nicht beenden.', ephemeral=True)
+                return
+
+        await self.cog._do_finalize_by_msg(self.interaction.channel, self.msg, button_interaction.user, force=True)
+        await button_interaction.followup.send('✅ Umfrage ausgewertet.', ephemeral=True)
+
+    @discord.ui.button(label="Abbrechen", style=discord.ButtonStyle.secondary)
+    async def cancel(self, button_interaction: discord.Interaction, button: Button):
+        self.disable_all()
+        await button_interaction.response.edit_message(content='❌ Abgebrochen.', view=self)
+
+
 class PollCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -169,45 +201,49 @@ class PollCog(commands.Cog):
         await interaction.response.send_modal(EventPollModal())
 
     @event_poll.command(name="finalize", description="Umfrage vorzeitig beenden und auswerten")
-    @app_commands.describe(message_id="ID der Umfrage-Nachricht")
-    async def poll_finalize(self, interaction: discord.Interaction, message_id: str):
+    @app_commands.describe(message="ID oder Link der Umfrage-Nachricht")
+    async def poll_finalize(self, interaction: discord.Interaction, message: str):
         if not is_allowed(interaction):
             await interaction.response.send_message('🚫 Kein Zugriff.', ephemeral=True)
             return
 
-        try:
-            msg_id = int(message_id)
-        except ValueError:
-            await interaction.response.send_message('❌ Ungültige Nachrichten-ID.', ephemeral=True)
+        msg_id = self._resolve_message_id(message)
+        if msg_id is None:
+            await interaction.response.send_message(
+                '❌ Ungültige Nachrichten-ID oder Link. Verwende die numerische ID oder einen Discord-Nachrichten-Link.',
+                ephemeral=True,
+            )
             return
-
-        await interaction.response.defer(ephemeral=True)
 
         try:
             msg = await interaction.channel.fetch_message(msg_id)
         except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-            await interaction.followup.send('❌ Nachricht nicht gefunden.', ephemeral=True)
+            await interaction.response.send_message('❌ Nachricht nicht gefunden.', ephemeral=True)
             return
 
         p = msg.poll
         if not p:
             logger.info("poll_finalize: msg %s hat keinen poll", msg_id)
-            await interaction.followup.send('❌ Diese Nachricht enthält keine Umfrage.', ephemeral=True)
+            await interaction.response.send_message('❌ Diese Nachricht enthält keine Umfrage.', ephemeral=True)
             return
 
         logger.info("poll_finalize: msg %s poll gefunden, finalized=%s", msg_id, p.is_finalized())
 
-        if not p.is_finalized():
-            try:
-                await p.end()
-                logger.info("poll_finalize: p.end() erfolgreich, finalized=%s", p.is_finalized())
-            except Exception:
-                logger.exception("Fehler beim vorzeitigen Beenden")
-                await interaction.followup.send('❌ Konnte Umfrage nicht beenden.', ephemeral=True)
-                return
+        view = FinalizeConfirmView(self, interaction, msg, p)
+        await interaction.response.send_message(
+            f'⚠️ Umfrage **"{p.question}"** wirklich beenden und auswerten?',
+            view=view,
+            ephemeral=True,
+        )
 
-        await self._do_finalize_by_msg(interaction.channel, msg, interaction.user, force=True)
-        await interaction.followup.send('✅ Umfrage ausgewertet.', ephemeral=True)
+    def _resolve_message_id(self, message: str) -> int | None:
+        match = re.match(r'https://discord\.com/channels/\d+/\d+/(\d+)', message)
+        if match:
+            return int(match.group(1))
+        try:
+            return int(message)
+        except ValueError:
+            return None
 
     @event_poll.command(name="list", description="Alle aktiven Umfragen auflisten")
     async def poll_list(self, interaction: discord.Interaction):

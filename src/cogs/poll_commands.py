@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
-from discord.ui import Modal, TextInput, View, Button
+from discord.ui import Button, Modal, TextInput, View
 
 from src.calendar_client import GoogleCalendarClient
 from src.utils.helpers import TZ, is_allowed, parse_date, parse_time
@@ -156,7 +156,7 @@ class EventPollModal(Modal):
 
 
 class FinalizeConfirmView(View):
-    def __init__(self, cog: "PollCog", interaction: discord.Interaction, msg: discord.Message, poll: discord.Poll):
+    def __init__(self, cog: PollCog, interaction: discord.Interaction, msg: discord.Message, poll: discord.Poll):
         super().__init__(timeout=60)
         self.cog = cog
         self.interaction = interaction
@@ -210,7 +210,8 @@ class PollCog(commands.Cog):
         msg_id = self._resolve_message_id(message)
         if msg_id is None:
             await interaction.response.send_message(
-                '❌ Ungültige Nachrichten-ID oder Link. Verwende die numerische ID oder einen Discord-Nachrichten-Link.',
+                '❌ Ungültige Nachrichten-ID oder Link. Verwende die numerische ID'
+                ' oder einen Discord-Nachrichten-Link.',
                 ephemeral=True,
             )
             return
@@ -332,7 +333,10 @@ class PollCog(commands.Cog):
             logger.info("_do_finalize_by_msg: msg %s kein poll_data in DB gefunden -> return", msg.id)
             return
 
-        logger.info("_do_finalize_by_msg: poll_data gefunden title=%s runoff=%s", poll_data["title"], poll_data.get("runoff"))
+        logger.info(
+            "_do_finalize_by_msg: poll_data gefunden title=%s runoff=%s",
+            poll_data["title"], poll_data.get("runoff"),
+        )
 
         all_answers = p.answers
         if not all_answers:

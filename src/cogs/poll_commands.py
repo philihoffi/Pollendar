@@ -141,6 +141,12 @@ class EventPollModal(Modal):
             event_duration_hours=event_dauer,
         )
 
+        logger.info(
+            "User %s (%d) created poll: title=%s options=%d duration=%dh channel=%s",
+            interaction.user.display_name, interaction.user.id,
+            titel, len(labels), umfrage_dauer, interaction.channel,
+        )
+
         embed = discord.Embed(
             title="🗳️ Umfrage erstellt",
             color=discord.Color.blue(),
@@ -198,6 +204,7 @@ class PollCog(commands.Cog):
         if not is_allowed(interaction):
             await interaction.response.send_message('🚫 Kein Zugriff.', ephemeral=True)
             return
+        logger.info("User %s (%d) opened poll create modal", interaction.user.display_name, interaction.user.id)
         await interaction.response.send_modal(EventPollModal())
 
     @event_poll.command(name="finalize", description="Umfrage vorzeitig beenden und auswerten")
@@ -215,6 +222,11 @@ class PollCog(commands.Cog):
                 ephemeral=True,
             )
             return
+
+        logger.info(
+            "User %s (%d) triggered poll finalize: msg_id=%s",
+            interaction.user.display_name, interaction.user.id, msg_id,
+        )
 
         try:
             msg = await interaction.channel.fetch_message(msg_id)
@@ -251,6 +263,11 @@ class PollCog(commands.Cog):
         if not is_allowed(interaction):
             await interaction.response.send_message('🚫 Kein Zugriff.', ephemeral=True)
             return
+
+        logger.info(
+            "User %s (%d) listed active polls",
+            interaction.user.display_name, interaction.user.id,
+        )
 
         polls = await get_unfinalized_polls()
         if not polls:

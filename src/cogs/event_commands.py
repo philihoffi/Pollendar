@@ -90,6 +90,12 @@ class EventCreateModal(Modal):
             await interaction.followup.send('❌ Fehler beim Erstellen des Events in Google Calendar.', ephemeral=True)
             return
 
+        logger.info(
+            "User %s (%d) created event: title=%s start=%s end=%s short_id=%s",
+            interaction.user.display_name, interaction.user.id,
+            titel, start_dt, end_dt, short_id,
+        )
+
         embed = discord.Embed(
             title='✅ Event erstellt',
             color=discord.Color.green(),
@@ -165,6 +171,12 @@ class EventEditModal(Modal):
             await interaction.followup.send('❌ Fehler beim Aktualisieren des Events.', ephemeral=True)
             return
 
+        logger.info(
+            "User %s (%d) edited event: short_id=%s title=%s start=%s end=%s",
+            interaction.user.display_name, interaction.user.id,
+            self.event_id, titel, new_start, new_end,
+        )
+
         embed = discord.Embed(
             title='✅ Event aktualisiert',
             color=discord.Color.green(),
@@ -214,6 +226,12 @@ class EventDeleteModal(Modal):
             await interaction.followup.send('❌ Fehler beim Löschen des Events.', ephemeral=True)
             return
 
+        logger.info(
+            "User %s (%d) deleted event: short_id=%s title=%s",
+            interaction.user.display_name, interaction.user.id,
+            self.event_id, title,
+        )
+
         embed = discord.Embed(
             title='🗑️ Event gelöscht',
             description=f'**{title}** wurde gelöscht.',
@@ -239,6 +257,7 @@ class EventCog(commands.Cog):
         if not is_allowed(interaction):
             await interaction.response.send_message('🚫 Kein Zugriff.', ephemeral=True)
             return
+        logger.info("User %s (%d) opened event add modal", interaction.user.display_name, interaction.user.id)
         await interaction.response.send_modal(EventCreateModal())
 
     @event.command(name='edit', description='Event per Formular bearbeiten')
@@ -265,6 +284,11 @@ class EventCog(commands.Cog):
         current_title = current.get('summary', '')
         current_start = datetime.fromisoformat(current['start']['dateTime'])
         current_end = datetime.fromisoformat(current['end']['dateTime'])
+        logger.info(
+            "User %s (%d) opened edit modal for event: short_id=%s title=%s",
+            interaction.user.display_name, interaction.user.id,
+            event_id, current_title,
+        )
         await interaction.response.send_modal(EventEditModal(event_id, current_title, current_start, current_end))
 
     @event.command(name='del', description='Event per Formular löschen')
@@ -289,6 +313,11 @@ class EventCog(commands.Cog):
             await interaction.response.send_message('❌ Fehler beim Abrufen des Events.', ephemeral=True)
             return
         current_title = current.get('summary', '(kein Titel)')
+        logger.info(
+            "User %s (%d) opened delete modal for event: short_id=%s title=%s",
+            interaction.user.display_name, interaction.user.id,
+            event_id, current_title,
+        )
         await interaction.response.send_modal(EventDeleteModal(event_id, current_title))
 
     @event.command(name='list', description='Bevorstehende Events auflisten')
@@ -310,6 +339,11 @@ class EventCog(commands.Cog):
             start_date, end_date = today, today + timedelta(days=7)
         else:
             start_date, end_date = today, today + timedelta(days=30)
+        logger.info(
+            "User %s (%d) listing events: range=%s from=%s to=%s",
+            interaction.user.display_name, interaction.user.id,
+            bereich, start_date, end_date,
+        )
         calendar: GoogleCalendarClient = self.bot.calendar_client
         try:
             events = calendar.list_events(start_date, end_date)

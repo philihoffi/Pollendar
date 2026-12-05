@@ -1,11 +1,8 @@
 import asyncio
-import logging
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s [%(levelname)s] %(name)s: %(message)s',
-    datefmt='%Y-%m-%d %H:%M:%S',
-)
+from src.utils.log_config import setup_logging
+
+setup_logging()
 
 if __name__ == '__main__':
     from src.bot import main

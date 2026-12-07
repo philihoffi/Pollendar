@@ -35,14 +35,19 @@ The bot only establishes outgoing HTTPS connections. No incoming ports or web se
 │   ├── cogs/
 │   │   └── event_commands.py     # Discord slash commands (/event)
 │   └── utils/
-│       └── helpers.py            # Validation, access control, and formatting
+│       ├── helpers.py            # Validation, access control, and formatting
+│       └── version.py            # Build version shown by /hallo
+├── scripts/
+│   └── next_version.py           # CI: next version number from commit titles
 ├── tests/                        # Unit tests (pytest)
-│   └── test_helpers.py
+│   ├── test_helpers.py
+│   ├── test_next_version.py
+│   └── test_version.py
 ├── .github/
 │   ├── workflows/                # GitHub Actions CI/CD
 │   │   ├── lint.yml              # Ruff linting
 │   │   ├── test.yml              # Pytest
-│   │   └── docker.yml            # Build & push to GHCR
+│   │   └── docker.yml            # Version, build & push to GHCR, release tag
 │   ├── ISSUE_TEMPLATE/           # Bug report & feature request templates
 │   └── PULL_REQUEST_TEMPLATE.md  # PR template
 ├── .env.example                  # Environment variables template
@@ -117,11 +122,25 @@ Use the following environment variables in your `docker-compose.yml` or `.env` f
 3. Fill in the **Environment variables** as listed above.
 4. **Deploy the stack**.
 
+## 🏷️ Versioning
+
+Every merge into `main` is released with its own version number, starting at `1.0.0`. The Docker workflow reads the commit titles since the last `v*` tag; with squash merges, that is the PR title:
+
+| Commit title | Bump | Example |
+|---|---|---|
+| `type!: ...` (e.g. `feat!:`) | major | `1.4.2` → `2.0.0` |
+| `feat: ...` | minor | `1.4.2` → `1.5.0` |
+| anything else | patch | `1.4.2` → `1.4.3` |
+
+CI tags the commit (e.g. `v1.5.0`) and pushes the image as `ghcr.io/philihoffi/pollendar:1.5.0` and `:1.5` in addition to `:main`. `/hallo` shows the running version, commit and build date; images built from source (e.g. `build: .` in Compose) report `dev`.
+
+To jump to a specific version, push the tag yourself (e.g. `v2.0.0`); later releases count on from there.
+
 ## ⌨️ Command Reference
 
 | Command | Parameters | Description |
 |---|---|---|
-| `/hallo` | - | Test command - Bot responds with a greeting |
+| `/hallo` | - | Test command - Bot responds with its version, commit and build date |
 | `/event add` | `title`, `date`, `start`, `end` (opt.) | Create a new event via modal |
 | `/event list` | `range: today / week / month` | List upcoming events |
 | `/event edit` | `event_id`, various fields (opt.) | Edit an existing event via modal |

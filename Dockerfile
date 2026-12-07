@@ -18,5 +18,13 @@ RUN addgroup --system --gid 1000 app && \
 # Switch to non-root user
 USER 1000:1000
 
+# Build information shown by /hallo (set by CI; local builds report "dev")
+ARG APP_VERSION=dev
+ARG GIT_SHA=
+ARG BUILD_DATE=
+ENV POLLENDAR_VERSION=${APP_VERSION} \
+    POLLENDAR_COMMIT=${GIT_SHA} \
+    POLLENDAR_BUILD_DATE=${BUILD_DATE}
+
 # Run application
 CMD ["python", "-u", "-m", "src"]

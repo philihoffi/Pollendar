@@ -132,7 +132,7 @@ Every merge into `main` is released with its own version number, starting at `1.
 | `feat: ...` | minor | `1.4.2` → `1.5.0` |
 | anything else | patch | `1.4.2` → `1.4.3` |
 
-CI tags the commit (e.g. `v1.5.0`) and pushes the image as `ghcr.io/philihoffi/pollendar:1.5.0` and `:1.5` in addition to `:main`. `/hallo` shows the running version, commit and build date; images built from source (e.g. `build: .` in Compose) report `dev`.
+CI tags the commit (e.g. `v1.5.0`) and pushes the image as `ghcr.io/philihoffi/pollendar:1.5.0` and `:1.5` in addition to `:main`. `/hallo` shows the running version and commit; images built from source (e.g. `build: .` in Compose) report `dev`.
 
 To jump to a specific version, push the tag yourself (e.g. `v2.0.0`); later releases count on from there.
 
@@ -140,7 +140,7 @@ To jump to a specific version, push the tag yourself (e.g. `v2.0.0`); later rele
 
 | Command | Parameters | Description |
 |---|---|---|
-| `/hallo` | - | Test command - Bot responds with its version, commit and build date |
+| `/hallo` | - | Test command - Bot responds with its version and commit |
 | `/event add` | `title`, `date`, `start`, `end` (opt.) | Create a new event via modal |
 | `/event list` | `range: today / week / month` | List upcoming events |
 | `/event edit` | `event_id`, various fields (opt.) | Edit an existing event via modal |

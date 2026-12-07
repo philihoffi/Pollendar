@@ -5,8 +5,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from src.utils.helpers import TZ
-
 
 @dataclass(frozen=True)
 class BuildInfo:
@@ -21,15 +19,10 @@ class BuildInfo:
 
     @property
     def details(self) -> str:
-        parts = []
-        if self.commit:
-            parts.append(f'Commit {self.commit[:7]}')
-        if self.built_at:
-            parts.append(f'gebaut {self.built_at.astimezone(TZ):%d.%m.%Y}')
-        return ' · '.join(parts)
+        return f'Commit {self.commit[:7]}' if self.commit else ''
 
     def describe(self, separator: str = '\n') -> str:
-        """'Pollendar v1.4.2', followed by commit and build date if known."""
+        """'Pollendar v1.4.2', followed by the commit if known."""
         head = f'Pollendar {self.label}'
         return f'{head}{separator}{self.details}' if self.details else head
 

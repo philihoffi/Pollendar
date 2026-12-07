@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from src.calendar_client import GoogleCalendarClient
 from src.utils.helpers import set_allowed_users
 from src.utils.storage import close_pool, init_pool
+from src.utils.version import read_build_info
 
 load_dotenv()
 
@@ -46,6 +47,7 @@ async def on_ready():
 
 
 async def main():
+    logger.info(f'Version: {read_build_info().describe(" · ")}')
     allowed_ids = parse_allowed_users(ALLOWED_USER_IDS_STR)
     set_allowed_users(allowed_ids)
     logger.info(f"Whitelist: {len(allowed_ids)} user(s)" if allowed_ids else "Whitelist: everyone allowed")

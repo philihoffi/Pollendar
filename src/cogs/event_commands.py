@@ -15,6 +15,7 @@ from src.utils.helpers import (
     parse_date,
     parse_time,
 )
+from src.utils.version import read_build_info
 
 logger = logging.getLogger(__name__)
 
@@ -248,9 +249,9 @@ class EventCog(commands.Cog):
 
     event = app_commands.Group(name='event', description='Kalender-Events verwalten')
 
-    @app_commands.command(name='hallo', description='Test – der Bot antwortet')
+    @app_commands.command(name='hallo', description='Test – der Bot antwortet mit seiner Version')
     async def hallo(self, interaction: discord.Interaction):
-        await interaction.response.send_message('👋 Hallo!!!!!!')
+        await interaction.response.send_message(f'👋 Hallo! {read_build_info().describe()}')
 
     @event.command(name='add', description='Neues Event per Formular anlegen')
     async def event_add(self, interaction: discord.Interaction):

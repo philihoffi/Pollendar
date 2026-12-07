@@ -9,7 +9,14 @@ from discord.ext import commands, tasks
 from discord.ui import Button, Modal, TextInput, View
 
 from src.calendar_client import GoogleCalendarClient
-from src.utils.helpers import TZ, is_allowed, parse_date, parse_time
+from src.utils.helpers import (
+    TZ,
+    calc_runoff_hours,
+    is_allowed,
+    parse_date,
+    parse_option_start,
+    parse_time,
+)
 from src.utils.storage import (
     add_poll_entry,
     get_unfinalized_polls,
@@ -141,6 +148,12 @@ class EventPollModal(Modal):
             event_duration_hours=event_dauer,
         )
 
+        logger.info(
+            "User %s (%d) created poll: title=%s options=%d duration=%dh channel=%s",
+            interaction.user.display_name, interaction.user.id,
+            titel, len(labels), umfrage_dauer, interaction.channel,
+        )
+
         embed = discord.Embed(
             title="🗳️ Umfrage erstellt",
             color=discord.Color.blue(),
@@ -198,6 +211,7 @@ class PollCog(commands.Cog):
         if not is_allowed(interaction):
             await interaction.response.send_message('🚫 Kein Zugriff.', ephemeral=True)
             return
+        logger.info("User %s (%d) opened poll create modal", interaction.user.display_name, interaction.user.id)
         await interaction.response.send_modal(EventPollModal())
 
     @event_poll.command(name="finalize", description="Umfrage vorzeitig beenden und auswerten")
@@ -215,6 +229,11 @@ class PollCog(commands.Cog):
                 ephemeral=True,
             )
             return
+
+        logger.info(
+            "User %s (%d) triggered poll finalize: msg_id=%s",
+            interaction.user.display_name, interaction.user.id, msg_id,
+        )
 
         try:
             msg = await interaction.channel.fetch_message(msg_id)
@@ -251,6 +270,11 @@ class PollCog(commands.Cog):
         if not is_allowed(interaction):
             await interaction.response.send_message('🚫 Kein Zugriff.', ephemeral=True)
             return
+
+        logger.info(
+            "User %s (%d) listed active polls",
+            interaction.user.display_name, interaction.user.id,
+        )
 
         polls = await get_unfinalized_polls()
         if not polls:
@@ -371,17 +395,31 @@ class PollCog(commands.Cog):
             await mark_poll_finalized(msg.id)
             return
 
-        if poll_data.get("runoff"):
-            logger.info("_do_finalize_by_msg: runoff tiebreak mit %d winners", len(winners))
+        runoff_duration = None
+        if not poll_data.get("runoff"):
+            try:
+                earliest = min(parse_option_start(w.text) for w in winners)
+                runoff_duration = calc_runoff_hours(datetime.now(TZ), earliest)
+            except ValueError:
+                logger.exception("Stichwahl-Dauer: Option nicht lesbar")
+            logger.info("_do_finalize_by_msg: stichwahl-dauer=%s Std.", runoff_duration)
+
+        if poll_data.get("runoff") or runoff_duration is None:
+            logger.info("_do_finalize_by_msg: tiebreak per Würfel mit %d winners", len(winners))
             choice = random.choice(winners)
             embed = discord.Embed(
                 title="🎲 Stichwahl entschieden",
                 color=discord.Color.green(),
             )
             embed.add_field(name="Event", value=poll_data["title"], inline=False)
+            reason = (
+                "Stichwahl erneut unentschieden"
+                if poll_data.get("runoff")
+                else "Gleichstand, aber zu wenig Zeit bis zum ersten Termin für eine Stichwahl"
+            )
             embed.add_field(
                 name="Ergebnis",
-                value="Stichwahl erneut unentschieden – der Würfel entscheidet!",
+                value=f"{reason} – der Würfel entscheidet!",
                 inline=False,
             )
             await channel.send(embed=embed)
@@ -391,7 +429,6 @@ class PollCog(commands.Cog):
 
         logger.info("_do_finalize_by_msg: gleichstand, erstelle stichwahl")
         winner_labels = [w.text for w in winners]
-        runoff_duration = min(2, poll_data["duration_hours"])
 
         embed = discord.Embed(
             title="📅 Umfrage – Stichwahl gestartet 🗳️",

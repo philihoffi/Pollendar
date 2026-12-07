@@ -43,6 +43,10 @@ class SummaryCog(commands.Cog):
             ch = self.bot.get_channel(current_id)
             name = ch.mention if ch else f"Unbekannt ({current_id})"
             await set_summary_channel_id(None)
+            logger.info(
+                "User %s (%d) disabled daily summary (was: %s)",
+                interaction.user.display_name, interaction.user.id, name,
+            )
             await interaction.response.send_message(
                 f"🛑 Tägliche Zusammenfassung deaktiviert (war: {name}).",
                 ephemeral=True,
@@ -50,6 +54,11 @@ class SummaryCog(commands.Cog):
             return
 
         await set_summary_channel_id(channel.id)
+        logger.info(
+            "User %s (%d) set daily summary channel to %s (%d)",
+            interaction.user.display_name, interaction.user.id,
+            channel.name, channel.id,
+        )
         await interaction.response.send_message(
             f"✅ Tägliche Zusammenfassung wird ab jetzt um 8:00 Uhr in {channel.mention} gepostet.",
             ephemeral=True,
@@ -111,6 +120,7 @@ class SummaryCog(commands.Cog):
 
         embed.set_footer(text=f"Insgesamt {len(events)} Termine heute")
         await channel.send(embed=embed)
+        logger.info("Daily summary sent to channel %s (%d) with %d events", channel.name, channel.id, len(events))
 
     def cog_unload(self):
         self.daily_summary.cancel()
